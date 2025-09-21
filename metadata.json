@@ -1,0 +1,5 @@
+{
+  "name": "Gemini Reading Assistant",
+  "description": "An intelligent reading assistant powered by the Gemini API. This app helps you summarize, simplify, and understand text and images more effectively.",
+  "requestFramePermissions": []
+}
