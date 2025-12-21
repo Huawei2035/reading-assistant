@@ -2,11 +2,12 @@
 import { GoogleGenAI, GenerateContentResponse } from "@google/genai";
 import { AssistantTask, InputImage } from '../types';
 
-if (!process.env.API_KEY) {
-    throw new Error("API_KEY environment variable not set");
-}
-
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+const getAI = () => {
+    if (!process.env.API_KEY) {
+        throw new Error("API_KEY environment variable not set");
+    }
+    return new GoogleGenAI({ apiKey: process.env.API_KEY });
+};
 
 const getPromptForTask = (task: AssistantTask, text: string, customPrompt?: string): string => {
     switch (task) {
@@ -30,6 +31,7 @@ export const runAssistant = async (
     image: InputImage | null,
     customPrompt?: string
 ): Promise<string> => {
+    const ai = getAI();
     const model = 'gemini-2.5-flash';
     const prompt = getPromptForTask(task, text, customPrompt);
     
