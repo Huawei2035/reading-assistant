@@ -83,21 +83,23 @@ const highlightText = (text: string, languagePoints: LanguagePoint[] = []): Reac
   let lastIndex = 0;
   const textLower = text.toLowerCase();
   
-  // Track which positions have been highlighted
-  const highlightedRanges: Array<[number, number]> = [];
+  // Track which positions have been highlighted with their associated point
+  const highlightedRanges: Array<[number, number, LanguagePoint]> = [];
   
   sortedPoints.forEach((point) => {
     const pointTextLower = point.text.toLowerCase();
     let index = textLower.indexOf(pointTextLower, 0);
     
     while (index !== -1) {
+      const rangeEnd = index + point.text.length;
       // Check if this range overlaps with already highlighted ranges
       const overlaps = highlightedRanges.some(([start, end]) => 
-        (index >= start && index < end) || (index + point.text.length > start && index + point.text.length <= end)
+        // Check all overlap scenarios: contained, contains, or partial overlap
+        (index < end && rangeEnd > start)
       );
       
       if (!overlaps) {
-        highlightedRanges.push([index, index + point.text.length]);
+        highlightedRanges.push([index, rangeEnd, point]);
       }
       
       index = textLower.indexOf(pointTextLower, index + 1);
@@ -108,19 +110,16 @@ const highlightText = (text: string, languagePoints: LanguagePoint[] = []): Reac
   highlightedRanges.sort((a, b) => a[0] - b[0]);
   
   // Build the highlighted text
-  highlightedRanges.forEach(([start, end]) => {
+  highlightedRanges.forEach(([start, end, point]) => {
     if (start > lastIndex) {
       parts.push(text.substring(lastIndex, start));
     }
     
     const highlightedText = text.substring(start, end);
-    const point = sortedPoints.find(p => p.text.toLowerCase() === highlightedText.toLowerCase());
     
-    if (point) {
-      parts.push(
-        <LanguagePointBadge key={`${start}-${end}`} point={point} />
-      );
-    }
+    parts.push(
+      <LanguagePointBadge key={`${start}-${end}`} point={point} />
+    );
     
     lastIndex = end;
   });
