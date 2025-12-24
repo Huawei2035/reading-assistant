@@ -1,78 +1,173 @@
+import React, { useState } from 'react';
+import { ReadingView } from './components/ReadingView';
+import { VocabularyView } from './components/VocabularyView';
+import { ExerciseView } from './components/ExerciseView';
+import { ProgressView } from './components/ProgressView';
+import { paragraphs, vocabularyList, comprehensionQuestions, vocabularyExercises } from './data/lessonData';
 
-import React, { useState, useCallback } from 'react';
-import { InputPanel } from './components/InputPanel';
-import { OutputPanel } from './components/OutputPanel';
-import { AssistantTask, InputImage } from './types';
-import { runAssistant } from './services/geminiService';
+type ViewMode = 'reading' | 'vocabulary' | 'exercise' | 'progress';
+type ChineseDisplayMode = 'all' | 'titles' | 'click' | 'none';
+
+export interface UserProgress {
+  completedParagraphs: Set<number>;
+  masteredVocabulary: Set<string>;
+  learningVocabulary: Set<string>;
+  answeredQuestions: Map<number, boolean>;
+  totalScore: number;
+}
 
 const App: React.FC = () => {
-  const [inputText, setInputText] = useState<string>('');
-  const [inputImage, setInputImage] = useState<InputImage | null>(null);
-  const [output, setOutput] = useState<string>('');
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string>('');
-  const [activeTask, setActiveTask] = useState<AssistantTask | null>(null);
+  const [currentView, setCurrentView] = useState<ViewMode>('reading');
+  const [currentParagraph, setCurrentParagraph] = useState<number>(1);
+  const [chineseMode, setChineseMode] = useState<ChineseDisplayMode>('click');
+  const [selectedVocabulary, setSelectedVocabulary] = useState<string | null>(null);
+  
+  // User progress state
+  const [progress, setProgress] = useState<UserProgress>({
+    completedParagraphs: new Set(),
+    masteredVocabulary: new Set(),
+    learningVocabulary: new Set(),
+    answeredQuestions: new Map(),
+    totalScore: 0
+  });
 
-  const handleTaskRequest = useCallback(async (task: AssistantTask, customPrompt?: string) => {
-    if (!inputText && !inputImage) {
-      setError('Please provide some text or an image to get started.');
-      return;
-    }
+  const markParagraphComplete = (paragraphId: number) => {
+    setProgress(prev => ({
+      ...prev,
+      completedParagraphs: new Set([...prev.completedParagraphs, paragraphId])
+    }));
+  };
 
-    setIsLoading(true);
-    setError('');
-    setOutput('');
-    setActiveTask(task);
+  const markVocabularyMastered = (word: string) => {
+    setProgress(prev => {
+      const newLearning = new Set(prev.learningVocabulary);
+      newLearning.delete(word);
+      return {
+        ...prev,
+        learningVocabulary: newLearning,
+        masteredVocabulary: new Set([...prev.masteredVocabulary, word])
+      };
+    });
+  };
 
-    try {
-      const result = await runAssistant(task, inputText, inputImage, customPrompt);
-      setOutput(result);
-    } catch (e: unknown) {
-      if (e instanceof Error) {
-        setError(`An error occurred: ${e.message}`);
-      } else {
-        setError('An unknown error occurred.');
-      }
-    } finally {
-      setIsLoading(false);
-      setActiveTask(null);
-    }
-  }, [inputText, inputImage]);
+  const markVocabularyLearning = (word: string) => {
+    setProgress(prev => ({
+      ...prev,
+      learningVocabulary: new Set([...prev.learningVocabulary, word])
+    }));
+  };
+
+  const recordAnswer = (questionId: number, isCorrect: boolean) => {
+    setProgress(prev => {
+      const newAnswers = new Map(prev.answeredQuestions);
+      newAnswers.set(questionId, isCorrect);
+      return {
+        ...prev,
+        answeredQuestions: newAnswers,
+        totalScore: prev.totalScore + (isCorrect ? 5 : 0)
+      };
+    });
+  };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-200 font-sans">
-      <header className="bg-slate-800/50 backdrop-blur-sm border-b border-slate-700 p-4 sticky top-0 z-10">
-        <div className="container mx-auto flex items-center gap-4">
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
-          </svg>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Gemini Reading Assistant
-          </h1>
+    <div className="min-h-screen bg-gray-50 text-gray-900 font-sans">
+      {/* Top Navigation Bar */}
+      <header className="bg-blue-800 shadow-md sticky top-0 z-50">
+        <div className="container mx-auto px-4 py-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-orange-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 6v6l4 2"/>
+              </svg>
+              <h1 className="text-xl md:text-2xl font-bold text-white">
+                英语自学平台
+              </h1>
+            </div>
+            <nav className="flex gap-2 md:gap-4">
+              <button
+                onClick={() => setCurrentView('reading')}
+                className={`px-3 py-2 rounded-lg font-semibold transition-colors ${
+                  currentView === 'reading'
+                    ? 'bg-orange-500 text-white'
+                    : 'bg-blue-700 text-blue-100 hover:bg-blue-600'
+                }`}
+              >
+                📚 阅读
+              </button>
+              <button
+                onClick={() => setCurrentView('vocabulary')}
+                className={`px-3 py-2 rounded-lg font-semibold transition-colors ${
+                  currentView === 'vocabulary'
+                    ? 'bg-orange-500 text-white'
+                    : 'bg-blue-700 text-blue-100 hover:bg-blue-600'
+                }`}
+              >
+                📘 生词本
+              </button>
+              <button
+                onClick={() => setCurrentView('exercise')}
+                className={`px-3 py-2 rounded-lg font-semibold transition-colors ${
+                  currentView === 'exercise'
+                    ? 'bg-orange-500 text-white'
+                    : 'bg-blue-700 text-blue-100 hover:bg-blue-600'
+                }`}
+              >
+                ✏️ 练习
+              </button>
+              <button
+                onClick={() => setCurrentView('progress')}
+                className={`px-3 py-2 rounded-lg font-semibold transition-colors ${
+                  currentView === 'progress'
+                    ? 'bg-orange-500 text-white'
+                    : 'bg-blue-700 text-blue-100 hover:bg-blue-600'
+                }`}
+              >
+                📊 进度
+              </button>
+            </nav>
+          </div>
         </div>
       </header>
 
-      <main className="container mx-auto p-4 md:p-8">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <InputPanel
-            inputText={inputText}
-            setInputText={setInputText}
-            inputImage={inputImage}
-            setInputImage={setInputImage}
-            onTaskRequest={handleTaskRequest}
-            isLoading={isLoading}
+      {/* Main Content */}
+      <main className="container mx-auto p-4">
+        {currentView === 'reading' && (
+          <ReadingView
+            currentParagraph={currentParagraph}
+            setCurrentParagraph={setCurrentParagraph}
+            chineseMode={chineseMode}
+            setChineseMode={setChineseMode}
+            selectedVocabulary={selectedVocabulary}
+            setSelectedVocabulary={setSelectedVocabulary}
+            progress={progress}
+            markParagraphComplete={markParagraphComplete}
+            markVocabularyMastered={markVocabularyMastered}
+            markVocabularyLearning={markVocabularyLearning}
+            recordAnswer={recordAnswer}
           />
-          <OutputPanel
-            output={output}
-            isLoading={isLoading}
-            error={error}
-            activeTask={activeTask}
+        )}
+        {currentView === 'vocabulary' && (
+          <VocabularyView
+            progress={progress}
+            markVocabularyMastered={markVocabularyMastered}
+            markVocabularyLearning={markVocabularyLearning}
           />
-        </div>
+        )}
+        {currentView === 'exercise' && (
+          <ExerciseView
+            progress={progress}
+            recordAnswer={recordAnswer}
+          />
+        )}
+        {currentView === 'progress' && (
+          <ProgressView progress={progress} />
+        )}
       </main>
 
-       <footer className="text-center p-4 mt-8 text-slate-500 text-sm">
-        <p>Powered by Google Gemini. Built by a world-class senior frontend React engineer.</p>
+      {/* Footer */}
+      <footer className="text-center p-4 mt-8 text-gray-500 text-sm border-t border-gray-200">
+        <p>新视野大学英语 - Book 1 Unit 6B: Shaping Young Lives with Sports</p>
       </footer>
     </div>
   );
